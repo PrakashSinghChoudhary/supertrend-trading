@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { logger } from '../utils/logger';
 import {
+  formatDateKeyIST,
   formatKiteDateTimeIST,
   isOpeningCandleWindowIST,
   isPastSquareOffTimeIST
@@ -103,9 +104,13 @@ export class SupertrendOptionSeller {
     }
   }
 
-  async evaluateOnce(now: Date = new Date()): Promise<EvaluationResult> {
+  async evaluateOnce(
+    now: Date = new Date(),
+    options: { requireTodayCandle?: boolean } = {}
+  ): Promise < EvaluationResult > {
+    const { requireTodayCandle = true } = options;
     // 1. Auto square-off check near market close
-    if (isPastSquareOffTimeIST(this.config.squareOffTimeIST, now)) {
+    if(isPastSquareOffTimeIST(this.config.squareOffTimeIST, now)) {
       if (this.currentPosition) {
         await this.squareOffPosition('End-of-day square-off window reached');
         return {
@@ -153,6 +158,17 @@ export class SupertrendOptionSeller {
     );
     const latest = stSeries[stSeries.length - 1];
     const candleMs = latest.date.getTime();
+
+    if (requireTodayCandle && formatDateKeyIST(latest.date) !== formatDateKeyIST(now)) {
+      return {
+        action: 'SKIPPED',
+        trend: latest.trend,
+        targetOptionType: getOptionTypeToSell(latest.trend),
+        latestCandle: latest,
+        position: this.currentPosition,
+        reason: `No closed candle for ${formatDateKeyIST(now)} IST yet (market holiday or feed delayed)`
+      };
+    }
 
     if (this.lastProcessedCandleMs === candleMs) {
       return {

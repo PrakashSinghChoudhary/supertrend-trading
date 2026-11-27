@@ -105,7 +105,9 @@ async function main(): Promise<void> {
         'KITE_ACCESS_TOKEN is missing. Run `npm run auth` or authenticate via /login first.'
       );
     }
-    const result = await algo.evaluateOnce(new Date());
+    const result = await algo.evaluateOnce(new Date(), {
+      requireTodayCandle: !ignoreMarketHours
+    });
     logger.info('Single evaluation completed', {
       action: result.action,
       trend: result.trend,
@@ -125,7 +127,9 @@ async function main(): Promise<void> {
       );
     } else if (ignoreMarketHours || isMarketOpenIST(now, config.tradingStartTimeIST)) {
       try {
-        const result = await algo.evaluateOnce(now);
+        const result = await algo.evaluateOnce(now, {
+          requireTodayCandle: !ignoreMarketHours
+        });
         logger.info('Cycle result', {
           action: result.action,
           trend: result.trend,

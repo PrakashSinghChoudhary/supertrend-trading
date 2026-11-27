@@ -427,3 +427,17 @@ test('rejected order throws without recording phantom position and allows retry 
   assert.equal(retryRes.action, 'ENTERED');
   assert.ok(algo.getPosition());
 });
+
+test('skips trading on a weekday market holiday when no candles exist for today', async () => {
+  const broker = new MockBroker();
+  const algo = new SupertrendOptionSeller(broker, makeConfig({ dryRun: false }), 0);
+  // Candles from 2026-11-27, evaluated on 2026-11-30 (Monday holiday) at 09:25 IST
+  broker.candles = makeCandlesFromCloses([
+    24000, 24020, 24040, 24060, 24080, 24100, 24120, 24140
+  ]);
+
+  const res = await algo.evaluateOnce(new Date('2026-11-30T03:55:02.000Z'));
+  assert.equal(res.action, 'SKIPPED');
+  assert.match(res.reason, /market holiday/i);
+  assert.equal(broker.placedOrders.length, 0);
+});
