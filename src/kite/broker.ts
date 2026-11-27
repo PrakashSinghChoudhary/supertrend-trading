@@ -30,6 +30,7 @@ export interface PlaceOrderRequest {
   product: Product;
   orderType: OrderType;
   price?: number;
+  marketProtection?: number;
   tag?: string;
 }
 
@@ -132,7 +133,7 @@ export class KiteBrokerClient implements BrokerClient {
   }
 
   async placeOrder(req: PlaceOrderRequest): Promise<{ order_id: string }> {
-    const response = await this.kc.placeOrder('regular', {
+      const orderParams: Parameters<Connect['placeOrder']> [1] & { market_protection?: number } = {
       exchange: req.exchange,
       tradingsymbol: req.tradingsymbol,
       transaction_type: req.transactionType,
@@ -141,13 +142,17 @@ export class KiteBrokerClient implements BrokerClient {
       order_type: req.orderType,
       validity: 'DAY',
       ...(req.orderType === 'LIMIT' && req.price !== undefined ? { price: req.price } : {}),
+      ...(req.orderType === 'MARKET' && req.marketProtection !== undefined
+        ? { market_protection: req.marketProtection }
+        : {}),
       ...(req.tag ? { tag: req.tag } : {})
-    });
+  };
+  const response = await this.kc.placeOrder('regular', orderParams);
 
     return { order_id: response.order_id };
   }
 
-  async getOrderHistory(orderId: string): Promise<Order[]> {
-    return this.kc.getOrderHistory(orderId);
-  }
+  async getOrderHistory(orderId: string): Promise < Order[] > {
+  return this.kc.getOrderHistory(orderId);
+}
 }

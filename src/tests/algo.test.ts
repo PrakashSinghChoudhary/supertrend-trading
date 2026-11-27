@@ -131,6 +131,7 @@ function makeConfig(overrides: Partial<AlgoConfig> = {}): AlgoConfig {
     lots: 2,
     product: 'MIS',
     orderType: 'MARKET',
+    marketProtection: -1,
     expiryOffset: 0,
     lookbackDays: 7,
     enterOnStart: true,

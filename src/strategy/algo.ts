@@ -305,6 +305,8 @@ export class SupertrendOptionSeller {
       product: this.config.product,
       orderType: this.config.orderType,
       price,
+      marketProtection:
+        this.config.orderType === 'MARKET' ? this.config.marketProtection : undefined,
       tag: this.config.orderTag
     };
 
@@ -342,6 +344,8 @@ export class SupertrendOptionSeller {
       product: pos.product,
       orderType: this.config.orderType,
       price,
+      marketProtection:
+        this.config.orderType === 'MARKET' ? this.config.marketProtection : undefined,
       tag: this.config.orderTag
     });
 

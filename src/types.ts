@@ -72,6 +72,8 @@ export interface AlgoConfig {
   product: Product;
   /** Kite order type: MARKET or LIMIT */
   orderType: OrderType;
+  /** Market protection % for MARKET orders (-1 = auto/exchange default, >0..100 = %) */
+  marketProtection: number;
   /** Expiry index sorted ascending from today: 0 = nearest expiry */
   expiryOffset: number;
   /** Historical lookback in calendar days for ATR/Supertrend convergence */

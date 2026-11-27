@@ -84,6 +84,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AlgoConfig {
 
   const orderTag = (env.ORDER_TAG?.trim() || 'ST73ATM').replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
 
+  let marketProtection = -1;
+  if (env.MARKET_PROTECTION !== undefined && env.MARKET_PROTECTION.trim() !== '') {
+    const parsedMp = Number(env.MARKET_PROTECTION);
+    if (!Number.isFinite(parsedMp) || (parsedMp !== -1 && (parsedMp <= 0 || parsedMp > 100))) {
+      throw new Error(
+        `Invalid MARKET_PROTECTION: "${env.MARKET_PROTECTION}". Must be -1 (auto) or > 0 and <= 100.`
+      );
+    }
+    marketProtection = parsedMp;
+  }
+
   return {
     apiKey: env.KITE_API_KEY?.trim() || '',
     apiSecret: env.KITE_API_SECRET?.trim() || '',
@@ -103,6 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AlgoConfig {
     lots: parsePositiveNumber(env.LOTS, 1, 'LOTS'),
     product,
     orderType,
+    marketProtection,
     expiryOffset: parseNonNegativeInt(env.EXPIRY_OFFSET, 0, 'EXPIRY_OFFSET'),
     lookbackDays: parsePositiveNumber(env.LOOKBACK_DAYS, 7, 'LOOKBACK_DAYS'),
     enterOnStart: parseBoolean(env.ENTER_ON_START, true),
