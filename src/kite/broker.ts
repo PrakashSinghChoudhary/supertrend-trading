@@ -3,6 +3,7 @@ import {
   type Connect,
   type Exchanges,
   type Instrument,
+  type Order,
   type OrderType,
   type Position,
   type Product,
@@ -43,6 +44,7 @@ export interface BrokerClient {
   ): Promise<Candle[]>;
   getPositions(): Promise<{ net: Position[]; day: Position[] }>;
   placeOrder(req: PlaceOrderRequest): Promise<{ order_id: string }>;
+  getOrderHistory(orderId: string): Promise<Order[]>;
 }
 
 const INTERVAL_MAP: Record<number, KiteInterval> = {
@@ -143,5 +145,9 @@ export class KiteBrokerClient implements BrokerClient {
     });
 
     return { order_id: response.order_id };
+  }
+
+  async getOrderHistory(orderId: string): Promise<Order[]> {
+    return this.kc.getOrderHistory(orderId);
   }
 }

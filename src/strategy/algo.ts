@@ -9,7 +9,11 @@ import type {
   TrendDirection
 } from '../types';
 import { logger } from '../utils/logger';
-import { formatKiteDateTimeIST, isPastSquareOffTimeIST } from '../utils/time';
+import {
+  formatKiteDateTimeIST,
+  isOpeningCandleWindowIST,
+  isPastSquareOffTimeIST
+} from '../utils/time';
 import { resolveAtmOptionContract, resolveSpotInstrumentToken } from './atmResolver';
 
 export interface EvaluationResult {
@@ -28,7 +32,7 @@ export function getOptionTypeToSell(trend: TrendDirection): OptionType {
 }
 
 function roundToTick(price: number, tickSize = 0.05): number {
-  return Math.round(price / tickSize) * tickSize;
+  return Number((Math.round(price / tickSize) * tickSize).toFixed(2));
 }
 
 export class SupertrendOptionSeller {
@@ -38,11 +42,13 @@ export class SupertrendOptionSeller {
   private currentPosition: OpenShortPosition | null = null;
   private lastProcessedCandleMs: number | null = null;
   private lastTrend: TrendDirection | null = null;
+  private readonly orderPollDelayMs: number;
 
-  constructor(broker: BrokerClient, config: AlgoConfig) {
+  constructor(broker: BrokerClient, config: AlgoConfig, orderPollDelayMs = 250) {
     this.broker = broker;
     this.config = config;
     this.spotToken = config.spotInstrumentToken ?? null;
+    this.orderPollDelayMs = orderPollDelayMs;
   }
 
   getPosition(): OpenShortPosition | null {
@@ -115,6 +121,15 @@ export class SupertrendOptionSeller {
       };
     }
 
+    // 1b. Wait for today's first candle (e.g. 09:15-09:20) to close before acting
+    if (isOpeningCandleWindowIST(this.config.candleMinutes, now)) {
+      return {
+        action: 'SKIPPED',
+        position: this.currentPosition,
+        reason: `Waiting for today's first ${this.config.candleMinutes}m candle to close`
+      };
+    }
+
     // 2. Ensure spot instrument token is resolved
     const spotToken = await this.ensureSpotToken();
 
@@ -149,11 +164,9 @@ export class SupertrendOptionSeller {
         reason: `Candle ${formatKiteDateTimeIST(latest.date)} already processed`
       };
     }
-    this.lastProcessedCandleMs = candleMs;
 
     const targetOptionType = getOptionTypeToSell(latest.trend);
     const prevTrend = this.lastTrend;
-    this.lastTrend = latest.trend;
 
     logger.info('Evaluated closed candle Supertrend', {
       candleIST: formatKiteDateTimeIST(latest.date),
@@ -166,6 +179,8 @@ export class SupertrendOptionSeller {
 
     // 5. Decide action based on current position & trend
     if (this.currentPosition && this.currentPosition.instrumentType === targetOptionType) {
+      this.lastProcessedCandleMs = candleMs;
+      this.lastTrend = latest.trend;
       return {
         action: 'HOLD',
         trend: latest.trend,
@@ -177,6 +192,8 @@ export class SupertrendOptionSeller {
     }
 
     if (!this.currentPosition && !this.config.enterOnStart && prevTrend === null) {
+      this.lastProcessedCandleMs = candleMs;
+      this.lastTrend = latest.trend;
       return {
         action: 'SKIPPED',
         trend: latest.trend,
@@ -210,9 +227,11 @@ export class SupertrendOptionSeller {
       now
     });
 
-    // 8. Sell ATM option
+    // 8. Sell ATM option and commit candle state only after order succeeds
     const newPosition = await this.sellOption(contract);
     this.currentPosition = newPosition;
+    this.lastProcessedCandleMs = candleMs;
+    this.lastTrend = latest.trend;
 
     return {
       action: hadPosition ? 'FLIPPED' : 'ENTERED',
@@ -289,7 +308,7 @@ export class SupertrendOptionSeller {
       tag: this.config.orderTag
     };
 
-    const orderId = await this.executeOrder(orderReq);
+    const { orderId, averagePrice } = await this.executeOrder(orderReq);
 
     return {
       tradingsymbol: contract.tradingsymbol,
@@ -298,7 +317,7 @@ export class SupertrendOptionSeller {
       strike: contract.strike,
       quantity,
       product: this.config.product,
-      entryPrice: price,
+      entryPrice: averagePrice ?? price,
       orderId,
       openedAt: new Date()
     };
@@ -329,18 +348,53 @@ export class SupertrendOptionSeller {
     this.currentPosition = null;
   }
 
-  private async executeOrder(req: PlaceOrderRequest): Promise<string> {
+  private async executeOrder(
+    req: PlaceOrderRequest
+  ): Promise<{ orderId: string; averagePrice?: number }> {
     if (this.config.dryRun) {
       const simId = `DRYRUN-${Date.now()}`;
       logger.info('[DRY RUN] Simulated order', { ...req, simulatedOrderId: simId });
-      return simId;
+      return { orderId: simId, averagePrice: req.price };
     }
 
     const res = await this.broker.placeOrder(req);
+    const averagePrice = await this.verifyOrderStatus(res.order_id, req);
     logger.info('Placed live order on Kite Connect', {
       orderId: res.order_id,
+      averagePrice,
       ...req
     });
-    return res.order_id;
+    return { orderId: res.order_id, averagePrice };
+  }
+
+  private async verifyOrderStatus(
+    orderId: string,
+    req: PlaceOrderRequest
+  ): Promise<number | undefined> {
+    const maxAttempts = 5;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const history = await this.broker.getOrderHistory(orderId);
+      const latest = history[history.length - 1];
+      if (latest) {
+        if (latest.status === 'COMPLETE') {
+          return latest.average_price > 0 ? latest.average_price : undefined;
+        }
+        if (latest.status === 'REJECTED' || latest.status === 'CANCELLED') {
+          throw new Error(
+            `Order ${orderId} (${req.transactionType} ${req.tradingsymbol}) ${latest.status}: ${latest.status_message || 'No reason provided'}`
+          );
+        }
+      }
+      if (attempt < maxAttempts && this.orderPollDelayMs > 0) {
+        await new Promise((r) => setTimeout(r, this.orderPollDelayMs));
+      }
+    }
+
+    logger.warn('Order did not reach terminal status within polling window', {
+      orderId,
+      tradingsymbol: req.tradingsymbol,
+      transactionType: req.transactionType
+    });
+    return undefined;
   }
 }

@@ -61,6 +61,21 @@ export function isMarketOpenIST(now: Date = new Date()): boolean {
 }
 
 /**
+ * Checks if current IST time is in the opening candle window (09:15 to 09:15 + candleMinutes),
+ * before today's first candle has closed (e.g., 09:15-09:19:59 IST for 5m candles).
+ */
+export function isOpeningCandleWindowIST(
+  candleMinutes: number,
+  now: Date = new Date()
+): boolean {
+  const p = getISTParts(now);
+  if (p.dayOfWeek === 0 || p.dayOfWeek === 6) return false;
+  const minutesSinceMidnight = p.hour * 60 + p.minute;
+  const marketOpen = 9 * 60 + 15;
+  return minutesSinceMidnight >= marketOpen && minutesSinceMidnight < marketOpen + candleMinutes;
+}
+
+/**
  * Checks if current IST time is at or past the configured square-off time (e.g. '15:20').
  */
 export function isPastSquareOffTimeIST(squareOffHHMM: string, now: Date = new Date()): boolean {

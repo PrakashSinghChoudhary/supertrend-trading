@@ -10,7 +10,9 @@ export function resolveSpotInstrumentToken(
   spotTradingsymbol: string
 ): string {
   const target = spotTradingsymbol.trim().toUpperCase();
-  const match = instruments.find((inst) => inst.tradingsymbol.trim().toUpperCase() === target);
+  const match = instruments.find(
+    (inst) => (inst.tradingsymbol ?? '').trim().toUpperCase() === target
+  );
   if (!match) {
     throw new Error(`Spot instrument "${spotTradingsymbol}" not found in exchange instruments list.`);
   }
@@ -49,8 +51,9 @@ export function resolveAtmOptionContract(params: {
   const candidates = instruments
     .filter((inst) => {
       if (inst.exchange !== derivativesExchange) return false;
-      if (inst.name.trim().toUpperCase() !== targetName) return false;
+      if ((inst.name ?? '').trim().toUpperCase() !== targetName) return false;
       if (inst.instrument_type !== optionType) return false;
+      if (!inst.expiry) return false;
       const expiryDate = new Date(inst.expiry);
       if (Number.isNaN(expiryDate.getTime())) return false;
       return formatDateKeyIST(expiryDate) >= todayKey;
