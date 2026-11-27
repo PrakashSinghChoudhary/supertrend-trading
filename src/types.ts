@@ -80,7 +80,9 @@ export interface AlgoConfig {
   lookbackDays: number;
   /** Whether to enter immediately on startup if no position is open */
   enterOnStart: boolean;
-  /** Square off open position at/after HH:MM IST (empty string disables) */
+  /** Market start time in HH:MM IST (default: 09:15) */
+  tradingStartTimeIST: string;
+  /** Square off open position at/after HH:MM IST (empty string disables, default: 14:00) */
   squareOffTimeIST: string;
   /** Dry run mode logs orders instead of placing live orders on Kite */
   dryRun: boolean;

@@ -51,13 +51,17 @@ export function parseHHMM(hhmm: string): number | null {
 }
 
 /**
- * Checks if NSE/BSE cash & F&O regular market session is currently open (Mon-Fri, 09:15 - 15:30 IST).
+ * Checks if NSE/BSE cash & F&O regular market session is currently open (Mon-Fri, startTimeIST - 15:30 IST).
  */
-export function isMarketOpenIST(now: Date = new Date()): boolean {
+export function isMarketOpenIST(
+  now: Date = new Date(),
+  startTimeIST = '09:15'
+): boolean {
   const p = getISTParts(now);
   if (p.dayOfWeek === 0 || p.dayOfWeek === 6) return false;
   const minutesSinceMidnight = p.hour * 60 + p.minute;
-  return minutesSinceMidnight >= 9 * 60 + 15 && minutesSinceMidnight <= 15 * 60 + 30;
+  const startMinutes = parseHHMM(startTimeIST) ?? 9 * 60 + 15;
+  return minutesSinceMidnight >= startMinutes && minutesSinceMidnight <= 15 * 60 + 30;
 }
 
 /**

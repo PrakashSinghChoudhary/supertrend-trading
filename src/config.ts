@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import type { Exchanges, OrderType, Product } from 'kiteconnect';
 import type { AlgoConfig } from './types';
+import { parseHHMM } from './utils/time';
 
 interface UnderlyingPreset {
   spotExchange: Exchanges;
@@ -95,6 +96,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AlgoConfig {
     marketProtection = parsedMp;
   }
 
+  const tradingStartTimeIST = (env.TRADING_START_TIME_IST ?? '09:15').trim();
+  if (parseHHMM(tradingStartTimeIST) === null) {
+    throw new Error(
+      `Invalid TRADING_START_TIME_IST: "${tradingStartTimeIST}". Expected HH:MM (e.g. 09:15).`
+    );
+  }
+
+  const squareOffTimeIST = (env.SQUARE_OFF_TIME_IST ?? '14:00').trim();
+  if (squareOffTimeIST !== '' && parseHHMM(squareOffTimeIST) === null) {
+    throw new Error(
+      `Invalid SQUARE_OFF_TIME_IST: "${squareOffTimeIST}". Expected HH:MM (e.g. 14:00) or empty string.`
+    );
+  }
+
   return {
     apiKey: env.KITE_API_KEY?.trim() || '',
     apiSecret: env.KITE_API_SECRET?.trim() || '',
@@ -118,7 +133,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AlgoConfig {
     expiryOffset: parseNonNegativeInt(env.EXPIRY_OFFSET, 0, 'EXPIRY_OFFSET'),
     lookbackDays: parsePositiveNumber(env.LOOKBACK_DAYS, 7, 'LOOKBACK_DAYS'),
     enterOnStart: parseBoolean(env.ENTER_ON_START, true),
-    squareOffTimeIST: (env.SQUARE_OFF_TIME_IST ?? '15:20').trim(),
+    tradingStartTimeIST,
+    squareOffTimeIST,
     dryRun: parseBoolean(env.DRY_RUN, true),
     orderTag
   };

@@ -1,5 +1,19 @@
 import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
 import { KiteConnect } from 'kiteconnect';
+
+function upsertEnvVar(filePath: string, key: string, value: string): boolean {
+  if (!fs.existsSync(filePath)) return false;
+  const content = fs.readFileSync(filePath, 'utf8');
+  const line = `${key}=${value}`;
+  const regex = new RegExp(`^${key}=.*$`, 'm');
+  const updated = regex.test(content)
+    ? content.replace(regex, line)
+    : `${content.replace(/\s*$/, '')}\n${line}\n`;
+  fs.writeFileSync(filePath, updated, 'utf8');
+  return true;
+}
 
 async function main(): Promise<void> {
   const apiKey = process.env.KITE_API_KEY?.trim();
@@ -29,8 +43,14 @@ async function main(): Promise<void> {
   const session = await kc.generateSession(requestToken, apiSecret);
   console.log('Session generated successfully!');
   console.log(`User: ${session.user_name} (${session.user_id})`);
-  console.log('\nAdd this to your .env file:');
-  console.log(`KITE_ACCESS_TOKEN=${session.access_token}`);
+
+  const envPath = path.resolve(process.cwd(), '.env');
+  if (upsertEnvVar(envPath, 'KITE_ACCESS_TOKEN', session.access_token)) {
+    console.log(`Updated KITE_ACCESS_TOKEN in ${envPath}`);
+  } else {
+    console.log('\nAdd this to your .env file:');
+    console.log(`KITE_ACCESS_TOKEN=${session.access_token}`);
+  }
 }
 
 main().catch((err) => {

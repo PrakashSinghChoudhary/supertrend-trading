@@ -135,7 +135,8 @@ function makeConfig(overrides: Partial<AlgoConfig> = {}): AlgoConfig {
     expiryOffset: 0,
     lookbackDays: 7,
     enterOnStart: true,
-    squareOffTimeIST: '15:20',
+    tradingStartTimeIST: '09:15',
+    squareOffTimeIST: '14:00',
     dryRun: false,
     orderTag: 'ST73ATM',
     ...overrides
@@ -228,8 +229,8 @@ test('SupertrendOptionSeller sells ATM PE on GREEN, holds same trend, flips to A
   assert.equal(broker.placedOrders[2].tradingsymbol, 'NIFTY2026120324000CE');
   assert.equal(broker.placedOrders[2].quantity, 150);
 
-  // At 15:21 IST (09:51 UTC), square off open CE short
-  const r4 = await algo.evaluateOnce(new Date('2026-11-27T09:51:00.000Z'));
+  // At 14:00:02 IST (08:30:02 UTC), square off open CE short
+  const r4 = await algo.evaluateOnce(new Date('2026-11-27T08:30:02.000Z'));
   assert.equal(r4.action, 'SQUARED_OFF');
   assert.equal(r4.position, null);
   assert.equal(broker.placedOrders.length, 4);

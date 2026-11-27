@@ -13,6 +13,7 @@
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "auth": "tsx src/auth.ts",
+    "auth:prod": "node dist/auth.js",
     "test": "tsc && node --test dist/tests/*.test.js"
   },
   "keywords": [

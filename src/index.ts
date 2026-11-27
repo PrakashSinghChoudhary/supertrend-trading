@@ -36,6 +36,8 @@ async function main(): Promise<void> {
     lots: config.lots,
     product: config.product,
     orderType: config.orderType,
+    tradingStartTimeIST: config.tradingStartTimeIST,
+    squareOffTimeIST: config.squareOffTimeIST || 'DISABLED',
     dryRun: config.dryRun,
     runOnce
   });
@@ -67,7 +69,7 @@ async function main(): Promise<void> {
 
   while (!abortController.signal.aborted) {
     const now = new Date();
-    if (ignoreMarketHours || isMarketOpenIST(now)) {
+    if (ignoreMarketHours || isMarketOpenIST(now, config.tradingStartTimeIST)) {
       try {
         const result = await algo.evaluateOnce(now);
         logger.info('Cycle result', {

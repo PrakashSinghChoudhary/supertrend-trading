@@ -15,8 +15,8 @@ At every 5-minute candle close during NSE/BSE market hours (`09:20` – `15:30 I
 
 ```mermaid
 flowchart TD
-    A["5m Candle Close (IST aligned + 2s buffer)"] --> B{"Past EOD Square-Off (15:20 IST)?"}
-    B -- Yes --> C["Square Off Open Position & Exit Window"]
+    A["5m Candle Close (IST aligned + 2s buffer)"] --> B{"Past EOD Square-Off (14:00 IST)?"}
+    B -- Yes --> C["Square Off Open Position & Skip Rest of Day"]
     B -- No --> D{"Opening Candle (09:15-09:19 IST)?"}
     D -- Yes --> E["Wait for 09:20 IST Close"]
     D -- No --> F["Fetch Lookback Candles & Compute Supertrend(7, 3)"]
@@ -35,7 +35,7 @@ flowchart TD
 - **No Duplicate Entries:** Tracks both position direction and processed candle timestamps so consecutive `GREEN` or `RED` candles hold the existing short leg even if the underlying spot shifts to a different ATM strike.
 - **Order Verification & SEBI Compliance:** Polls `getOrderHistory` to confirm `COMPLETE` fills before mutating position state (preventing phantom positions on rejections), supports `market_protection` for `MARKET` orders, and uses `lastProcessedCandleMs` commit-on-success so transient errors can be retried.
 - **Broker Abstraction & Testability:** Decouples Kite SDK calls behind a typed `BrokerClient` interface, enabling deterministic unit testing with mocked order books, candles, and rejections.
-- **Timezone-Safe IST Scheduling:** Computes IST market hours (`09:15`–`15:30 IST`), opening candle guard (`09:15`–`09:19 IST`), EOD auto square-off (`15:20 IST`), and 5-minute candle boundary sleep intervals independent of the host machine's local timezone.
+- **Timezone-Safe IST Scheduling:** Computes IST market hours (`09:15`–`15:30 IST`), opening candle guard (`09:15`–`09:19 IST`), configurable auto square-off (`14:00 IST` default), and 5-minute candle boundary sleep intervals independent of the host machine's local timezone.
 - **Crash Recovery & Dry-Run Mode:** Syncs existing short F&O positions from Kite on startup (`syncOpenPositionFromBroker`) and defaults to `DRY_RUN=true` for safe paper simulation.
 
 ---
@@ -111,6 +111,40 @@ src/
 
 ---
 
+## Deploying on a DigitalOcean Droplet (Ubuntu)
+
+1. **Create a Droplet:** Choose Ubuntu 24.04 LTS in the **Bangalore (`blr1`)** region (\$6/mo 1 GB RAM recommended).
+2. **Whitelist Static IP:** Copy the Droplet's public IPv4 address and add it to your IP whitelist in `developers.kite.trade`.
+3. **Install Node.js 22 & PM2:**
+   ```bash
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+   sudo apt-get install -y nodejs git
+   sudo npm install -g pm2
+   ```
+4. **Clone, Configure & Build:**
+   ```bash
+   git clone <YOUR_GITHUB_REPO_URL>
+   cd supertrend-trading
+   cp .env.example .env
+   nano .env   # Fill KITE_API_KEY, KITE_API_SECRET, LOTS, DRY_RUN=false, SQUARE_OFF_TIME_IST=14:00
+   npm install
+   npm run build
+   ```
+5. **Authenticate & Start with PM2:**
+   ```bash
+   npm run auth:prod
+   # Complete login in browser and paste request_token:
+   npm run auth:prod -- <REQUEST_TOKEN>
+   pm2 start ecosystem.config.cjs
+   pm2 save
+   ```
+6. **Daily Morning Routine (before 09:15 IST):**
+   ```bash
+   npm run auth:prod -- <NEW_REQUEST_TOKEN> && pm2 restart supertrend-algo
+   ```
+
+---
+
 ## Configuration (`.env`)
 
 | Variable | Default | Description |
@@ -129,7 +163,8 @@ src/
 | `EXPIRY_OFFSET` | `0` | `0` = nearest active expiry, `1` = next expiry |
 | `LOOKBACK_DAYS` | `7` | Calendar days of historical candles fetched for ATR convergence |
 | `ENTER_ON_START` | `true` | Enter immediately on startup trend or wait for next flip |
-| `SQUARE_OFF_TIME_IST` | `15:20` | Auto square-off time in IST (blank to disable) |
+| `TRADING_START_TIME_IST` | `09:15` | Trading start time in IST (`HH:MM`) |
+| `SQUARE_OFF_TIME_IST` | `14:00` | Auto square-off time in IST (`HH:MM`, blank to disable) |
 | `ORDER_TAG` | `ST73ATM` | Kite order tag (alphanumeric, max 20 chars) |
 | `DRY_RUN` | `true` | Simulates orders when `true`; places live orders when `false` |
 
