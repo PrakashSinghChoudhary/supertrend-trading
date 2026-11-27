@@ -1,66 +1,152 @@
-# Supertrend (7, 3) Kite Connect ATM Option Seller
+# Supertrend (7, 3) ATM Option Seller — Kite Connect
 
-Automated Node.js + TypeScript trading algorithm that connects to Zerodha Kite Connect, computes the **Supertrend (7, 3)** indicator on **5-minute candles**, and sells ATM options:
+An automated algorithmic options-selling system built with **Node.js**, **TypeScript**, and the official **Zerodha Kite Connect v5 SDK**. It evaluates the **Supertrend (7, 3)** indicator on closed **5-minute** candles and dynamically sells At-The-Money (ATM) index options with full position lifecycle management.
 
-- **Supertrend is GREEN** → **SELL ATM PE** option
-- **Supertrend is RED** → **SELL ATM CE** option
-- Automatically **squares off** the opposite leg before opening the new leg on a trend reversal, and avoids duplicate entries while holding a matching leg.
+---
 
-## Setup
+## Trading Strategy
 
-1. Install dependencies:
+At every 5-minute candle close during NSE/BSE market hours (`09:20` – `15:30 IST`):
+
+| Supertrend (7, 3) | Action | Position Rule |
+| --- | --- | --- |
+| **GREEN** (Uptrend) | **SELL ATM `PE`** | Hold if already short `PE`; square off `CE` first if reversing from `RED` |
+| **RED** (Downtrend) | **SELL ATM `CE`** | Hold if already short `CE`; square off `PE` first if reversing from `GREEN` |
+
+```mermaid
+flowchart TD
+    A["5m Candle Close (IST aligned + 2s buffer)"] --> B{"Past EOD Square-Off (15:20 IST)?"}
+    B -- Yes --> C["Square Off Open Position & Exit Window"]
+    B -- No --> D{"Opening Candle (09:15-09:19 IST)?"}
+    D -- Yes --> E["Wait for 09:20 IST Close"]
+    D -- No --> F["Fetch Lookback Candles & Compute Supertrend(7, 3)"]
+    F --> G{"Matches Open Leg Type?"}
+    G -- Yes --> H["HOLD (No Duplicate Entry)"]
+    G -- No --> I["BUY Open Opposite Leg (if any) -> Verify COMPLETE"]
+    I --> J["Resolve Nearest-Expiry ATM Strike from Live Spot"]
+    J --> K["SELL ATM PE / CE -> Verify COMPLETE"]
+```
+
+---
+
+## Key Engineering Highlights
+
+- **Accurate Supertrend (7, 3):** Implements Wilder's RMA for ATR and band ratcheting (matching TradingView / Kite charts) with incomplete-candle filtering (`filterClosedCandles`) to prevent mid-candle repainting.
+- **No Duplicate Entries:** Tracks both position direction and processed candle timestamps so consecutive `GREEN` or `RED` candles hold the existing short leg even if the underlying spot shifts to a different ATM strike.
+- **Order Verification & SEBI Compliance:** Polls `getOrderHistory` to confirm `COMPLETE` fills before mutating position state (preventing phantom positions on rejections), supports `market_protection` for `MARKET` orders, and uses `lastProcessedCandleMs` commit-on-success so transient errors can be retried.
+- **Broker Abstraction & Testability:** Decouples Kite SDK calls behind a typed `BrokerClient` interface, enabling deterministic unit testing with mocked order books, candles, and rejections.
+- **Timezone-Safe IST Scheduling:** Computes IST market hours (`09:15`–`15:30 IST`), opening candle guard (`09:15`–`09:19 IST`), EOD auto square-off (`15:20 IST`), and 5-minute candle boundary sleep intervals independent of the host machine's local timezone.
+- **Crash Recovery & Dry-Run Mode:** Syncs existing short F&O positions from Kite on startup (`syncOpenPositionFromBroker`) and defaults to `DRY_RUN=true` for safe paper simulation.
+
+---
+
+## Project Structure
+
+```text
+src/
+├── auth.ts                    # CLI helper to generate daily Kite Connect access_token
+├── config.ts                  # Typed env loader with NIFTY/BANKNIFTY/FINNIFTY/MIDCPNIFTY/SENSEX presets
+├── index.ts                   # Main candle-aligned execution loop & graceful shutdown
+├── types.ts                   # Shared domain interfaces (Candles, Supertrend, Contracts, Positions)
+├── indicators/
+│   └── supertrend.ts          # Wilder's RMA Supertrend(7, 3) & closed-candle filter
+├── kite/
+│   └── broker.ts              # BrokerClient interface & KiteConnect v5 wrapper with instrument caching
+├── strategy/
+│   ├── algo.ts                # Core entry, hold, flip/reversal, EOD square-off & order verification logic
+│   └── atmResolver.ts         # Active expiry selection & closest-strike ATM option resolver
+├── utils/
+│   ├── logger.ts              # Structured timestamped logger
+│   └── time.ts                # Timezone-independent IST market & candle-boundary helpers
+└── tests/
+    ├── algo.test.ts           # Strategy, ATM resolution, dry-run, opening window & rejection tests
+    └── supertrend.test.ts     # Indicator math, flips & closed-candle filtering tests
+```
+
+---
+
+## Prerequisites
+
+- **Node.js** `>= 20.0.0` (tested on Node `v26.10.0`)
+- **Zerodha Kite Connect Developer App** (`KITE_API_KEY` and `KITE_API_SECRET`) with historical data access and F&O (`NFO` / `BFO`) enabled
+- **Whitelisted Static IP** on `developers.kite.trade` for live order placement (required under SEBI/exchange retail algo rules)
+
+---
+
+## Setup & Usage
+
+1. **Install dependencies:**
    ```bash
    npm install
    ```
 
-2. Create `.env` from `.env.example`:
+2. **Configure environment:**
    ```bash
    cp .env.example .env
    ```
-   Fill in `KITE_API_KEY` and `KITE_API_SECRET`.
+   Set `KITE_API_KEY` and `KITE_API_SECRET` in `.env`.
 
-3. Generate your daily `KITE_ACCESS_TOKEN`:
+3. **Generate daily access token:**
    ```bash
    npm run auth
-   # Open the printed Kite login URL, sign in, copy `request_token` from redirect URL, then:
+   # Open the printed Kite login URL, complete 2FA, copy `request_token` from the redirect URL:
    npm run auth -- <REQUEST_TOKEN>
    ```
-   Paste the resulting `KITE_ACCESS_TOKEN` into `.env`.
+   Save the printed `KITE_ACCESS_TOKEN` in `.env`.
 
-## Running
+4. **Run in Paper / Dry-Run mode (`DRY_RUN=true` by default):**
+   ```bash
+   npm run dev
+   ```
+   Optional CLI flags:
+   - `--once` — Run a single evaluation cycle and exit
+   - `--ignore-market-hours` — Bypass the `09:15`–`15:30 IST` market-hours check for off-market testing
 
-- **Paper / Dry-run mode** (`DRY_RUN=true` by default in `.env.example`):
-  ```bash
-  npm run dev
-  ```
-- **Run a single evaluation cycle**:
-  ```bash
-  npm run dev -- --once
-  ```
-- **Live trading**: Set `DRY_RUN=false` in `.env`, build, and run:
-  ```bash
-  npm run build
-  npm start
-  ```
+5. **Run in Live Trading mode:**
+   Set `DRY_RUN=false` in `.env`, then build and start:
+   ```bash
+   npm run build
+   npm start
+   ```
 
-## Tests
-
-```bash
-npm test
-```
+---
 
 ## Configuration (`.env`)
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `UNDERLYING` | `NIFTY` | Preset (`NIFTY`, `BANKNIFTY`, `FINNIFTY`, `MIDCPNIFTY`, `SENSEX`) |
+| `SPOT_EXCHANGE` | *(from preset)* | Spot exchange override (e.g. `NSE`, `BSE`) |
+| `SPOT_TRADINGSYMBOL` | *(from preset)* | Spot symbol override (e.g. `NIFTY 50`) |
+| `DERIVATIVES_EXCHANGE` | *(from preset)* | Options exchange override (`NFO` or `BFO`) |
 | `SUPERTREND_PERIOD` | `7` | Supertrend ATR period |
-| `SUPERTREND_MULTIPLIER` | `3` | Supertrend multiplier |
-| `CANDLE_MINUTES` | `5` | Candle timeframe in minutes |
-| `LOTS` | `1` | Number of option lots to sell |
-| `PRODUCT` | `MIS` | `MIS` (intraday) or `NRML` |
-| `ORDER_TYPE` | `MARKET` | `MARKET` or `LIMIT` |
-| `EXPIRY_OFFSET` | `0` | `0` for nearest expiry, `1` for next expiry |
-| `ENTER_ON_START` | `true` | Enter immediately on startup signal or wait for next flip |
+| `SUPERTREND_MULTIPLIER` | `3` | Supertrend ATR multiplier |
+| `CANDLE_MINUTES` | `5` | Candle timeframe in minutes (`1`, `3`, `5`, `10`, `15`, `30`, `60`) |
+| `LOTS` | `1` | Number of option lots per trade |
+| `PRODUCT` | `MIS` | Margin product (`MIS` or `NRML`) |
+| `ORDER_TYPE` | `MARKET` | Order type (`MARKET` or `LIMIT`) |
+| `MARKET_PROTECTION` | `-1` | Market protection % for `MARKET` orders (`-1` = system auto, or `> 0` to `100`) |
+| `EXPIRY_OFFSET` | `0` | `0` = nearest active expiry, `1` = next expiry |
+| `LOOKBACK_DAYS` | `7` | Calendar days of historical candles fetched for ATR convergence |
+| `ENTER_ON_START` | `true` | Enter immediately on startup trend or wait for next flip |
 | `SQUARE_OFF_TIME_IST` | `15:20` | Auto square-off time in IST (blank to disable) |
+| `ORDER_TAG` | `ST73ATM` | Kite order tag (alphanumeric, max 20 chars) |
 | `DRY_RUN` | `true` | Simulates orders when `true`; places live orders when `false` |
+
+---
+
+## Testing & Verification
+
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+Uses Node's built-in `node:test` runner with mocked broker responses to verify Supertrend math, closed-candle filtering, ATM strike selection, opening-window behavior, hold/flip transitions, order rejection handling, and startup position sync.
+
+---
+
+## Disclaimer
+
+This project is provided for educational and portfolio purposes. Algorithmic options selling carries substantial financial risk. Always test thoroughly in `DRY_RUN=true` mode before deploying live capital.
