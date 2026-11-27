@@ -139,6 +139,9 @@ function makeConfig(overrides: Partial<AlgoConfig> = {}): AlgoConfig {
     squareOffTimeIST: '14:00',
     dryRun: false,
     orderTag: 'ST73ATM',
+    authServerPort: 3000,
+    authServerHost: '0.0.0.0',
+    authCallbackPath: '/callback',
     ...overrides
   };
 }

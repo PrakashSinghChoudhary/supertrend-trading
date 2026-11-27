@@ -110,6 +110,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AlgoConfig {
     );
   }
 
+  const authServerPort = parseNonNegativeInt(env.AUTH_SERVER_PORT, 3000, 'AUTH_SERVER_PORT');
+  const authServerHost = env.AUTH_SERVER_HOST?.trim() || '0.0.0.0';
+  const rawCallbackPath = env.AUTH_CALLBACK_PATH?.trim() || '/callback';
+  const authCallbackPath = rawCallbackPath.startsWith('/')
+    ? rawCallbackPath
+    : `/${rawCallbackPath}`;
+
   return {
     apiKey: env.KITE_API_KEY?.trim() || '',
     apiSecret: env.KITE_API_SECRET?.trim() || '',
@@ -136,6 +143,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AlgoConfig {
     tradingStartTimeIST,
     squareOffTimeIST,
     dryRun: parseBoolean(env.DRY_RUN, true),
-    orderTag
+    orderTag,
+    authServerPort,
+    authServerHost,
+    authCallbackPath
   };
 }

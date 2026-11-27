@@ -10,6 +10,7 @@ import {
   type TransactionType
 } from 'kiteconnect';
 import type { Candle } from '../types';
+import { logger } from '../utils/logger';
 import { formatKiteDateTimeIST } from '../utils/time';
 
 export type KiteInterval =
@@ -72,19 +73,52 @@ export class KiteBrokerClient implements BrokerClient {
   private readonly kc: Connect;
   private readonly instrumentCache = new Map<Exchanges, { fetchedAt: number; data: Instrument[] }>();
   private readonly cacheTtlMs: number;
+  private activeToken: string;
 
-  constructor(apiKey: string, accessToken: string, cacheTtlMs = 6 * 60 * 60 * 1000) {
+  constructor(apiKey: string, accessToken = '', cacheTtlMs = 6 * 60 * 60 * 1000) {
     if (!apiKey) {
       throw new Error('KITE_API_KEY is required');
     }
-    if (!accessToken) {
-      throw new Error(
-        'KITE_ACCESS_TOKEN is required. Run `npm run auth` to generate a session access token.'
-      );
-    }
     this.kc = new KiteConnect({ api_key: apiKey });
-    this.kc.setAccessToken(accessToken);
+    this.activeToken = accessToken.trim();
+    if (this.activeToken) {
+      this.kc.setAccessToken(this.activeToken);
+    }
+    this.kc.setSessionExpiryHook(() => {
+      logger.warn('Kite Connect session expired (TokenException); waiting for re-login');
+      this.activeToken = '';
+    });
     this.cacheTtlMs = cacheTtlMs;
+  }
+
+  hasAccessToken(): boolean {
+    return this.activeToken.length > 0;
+  }
+
+  setAccessToken(accessToken: string): void {
+    this.activeToken = accessToken.trim();
+    this.kc.setAccessToken(this.activeToken);
+  }
+
+  clearAccessToken(): void {
+    this.activeToken = '';
+  }
+
+  getLoginURL(): string {
+    return this.kc.getLoginURL();
+  }
+
+  async generateSession(
+    requestToken: string,
+    apiSecret: string
+  ): Promise<{ accessToken: string; userName: string; userId: string }> {
+    const session = await this.kc.generateSession(requestToken, apiSecret);
+    this.setAccessToken(session.access_token);
+    return {
+      accessToken: session.access_token,
+      userName: session.user_name,
+      userId: session.user_id
+    };
   }
 
   async getInstruments(exchange: Exchanges): Promise<Instrument[]> {

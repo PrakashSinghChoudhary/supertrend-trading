@@ -114,14 +114,20 @@ src/
 ## Deploying on a DigitalOcean Droplet (Ubuntu)
 
 1. **Create a Droplet:** Choose Ubuntu 24.04 LTS in the **Bangalore (`blr1`)** region (\$6/mo 1 GB RAM recommended).
-2. **Whitelist Static IP:** Copy the Droplet's public IPv4 address and add it to your IP whitelist in `developers.kite.trade`.
-3. **Install Node.js 22 & PM2:**
+2. **Configure Kite App:** On `developers.kite.trade`:
+   - Whitelist the Droplet's public IPv4 address under your Kite Connect profile.
+   - Set your Kite App **Redirect URL** to `http://<DROPLET_IP>:3000/callback`.
+3. **Open Port 3000 (if UFW firewall is enabled):**
+   ```bash
+   sudo ufw allow 3000/tcp
+   ```
+4. **Install Node.js 22 & PM2:**
    ```bash
    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
    sudo apt-get install -y nodejs git
    sudo npm install -g pm2
    ```
-4. **Clone, Configure & Build:**
+5. **Clone, Configure, Build & Start:**
    ```bash
    git clone <YOUR_GITHUB_REPO_URL>
    cd supertrend-trading
@@ -129,19 +135,13 @@ src/
    nano .env   # Fill KITE_API_KEY, KITE_API_SECRET, LOTS, DRY_RUN=false, SQUARE_OFF_TIME_IST=14:00
    npm install
    npm run build
-   ```
-5. **Authenticate & Start with PM2:**
-   ```bash
-   npm run auth:prod
-   # Complete login in browser and paste request_token:
-   npm run auth:prod -- <REQUEST_TOKEN>
    pm2 start ecosystem.config.cjs
    pm2 save
    ```
-6. **Daily Morning Routine (before 09:15 IST):**
-   ```bash
-   npm run auth:prod -- <NEW_REQUEST_TOKEN> && pm2 restart supertrend-algo
-   ```
+6. **1-Click Daily Morning Login (after 7:30 AM IST, before 09:15 IST):**
+   - Open `http://<DROPLET_IP>:3000/login` in your phone/desktop browser and complete Zerodha 2FA.
+   - Kite redirects to `/callback`, which automatically exchanges `request_token`, saves `KITE_ACCESS_TOKEN` to `.env`, and updates the live running algo in memory—no SSH or restart needed!
+   - Check status anytime at `http://<DROPLET_IP>:3000/health`.
 
 ---
 
@@ -167,6 +167,9 @@ src/
 | `SQUARE_OFF_TIME_IST` | `14:00` | Auto square-off time in IST (`HH:MM`, blank to disable) |
 | `ORDER_TAG` | `ST73ATM` | Kite order tag (alphanumeric, max 20 chars) |
 | `DRY_RUN` | `true` | Simulates orders when `true`; places live orders when `false` |
+| `AUTH_SERVER_PORT` | `3000` | Port for built-in `/login`, `/callback`, `/health` server (`0` disables) |
+| `AUTH_SERVER_HOST` | `0.0.0.0` | Bind host for built-in HTTP server |
+| `AUTH_CALLBACK_PATH` | `/callback` | OAuth callback path matching Kite App Redirect URL |
 
 ---
 

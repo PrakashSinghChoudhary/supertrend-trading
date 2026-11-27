@@ -88,4 +88,10 @@ export interface AlgoConfig {
   dryRun: boolean;
   /** Order tag (max 20 alphanumeric chars in Kite) */
   orderTag: string;
+  /** Port for built-in 1-click OAuth login/callback server (0 disables) */
+  authServerPort: number;
+  /** Bind host for built-in OAuth server */
+  authServerHost: string;
+  /** Callback route path matching Kite Redirect URL (e.g. /callback) */
+  authCallbackPath: string;
 }

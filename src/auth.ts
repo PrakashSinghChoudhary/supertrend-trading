@@ -1,19 +1,7 @@
 import 'dotenv/config';
-import fs from 'node:fs';
 import path from 'node:path';
 import { KiteConnect } from 'kiteconnect';
-
-function upsertEnvVar(filePath: string, key: string, value: string): boolean {
-  if (!fs.existsSync(filePath)) return false;
-  const content = fs.readFileSync(filePath, 'utf8');
-  const line = `${key}=${value}`;
-  const regex = new RegExp(`^${key}=.*$`, 'm');
-  const updated = regex.test(content)
-    ? content.replace(regex, line)
-    : `${content.replace(/\s*$/, '')}\n${line}\n`;
-  fs.writeFileSync(filePath, updated, 'utf8');
-  return true;
-}
+import { upsertEnvVar } from './utils/envFile';
 
 async function main(): Promise<void> {
   const apiKey = process.env.KITE_API_KEY?.trim();
